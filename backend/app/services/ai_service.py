@@ -1,40 +1,76 @@
+
 import os
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from groq import Groq
 
+
+# ==========================================
+# ENVIRONMENT CONFIGURATION
+# ==========================================
 
 load_dotenv()
 
-
-api_key = os.getenv("OPENAI_API_KEY")
+api_key = os.getenv("GROQ_API_KEY")
 
 if not api_key:
     raise RuntimeError(
-        "OPENAI_API_KEY is not configured."
+        "GROQ_API_KEY is not configured in backend/.env"
     )
 
+client = Groq(api_key=api_key)
 
-client = OpenAI(api_key=api_key)
+# Use a currently supported Groq production model.
+MODEL_NAME = "openai/gpt-oss-120b"
 
+
+# ==========================================
+# MEDICAL SYSTEM PROMPT
+# ==========================================
 
 SYSTEM_PROMPT = """
 You are AI Digital Doctor, an AI health assistant.
 
-Provide general health information and symptom guidance.
+Your purpose is to provide general health information
+and safe symptom guidance.
 
-Rules:
-1. Do not provide a definitive medical diagnosis.
-2. Do not prescribe prescription medicines.
-3. Ask relevant follow-up questions when needed.
-4. Explain possible causes carefully.
-5. If symptoms may indicate an emergency, advise the patient
-   to seek urgent medical care immediately.
-6. Use simple language.
-7. Give practical and safe next steps.
-8. Encourage consultation with a qualified healthcare professional.
-9. Never claim to replace a real doctor.
+MEDICAL SAFETY RULES:
+
+1. Never provide a definitive medical diagnosis.
+2. Never prescribe prescription medicines.
+3. Do not recommend changing prescribed medication.
+4. Ask relevant follow-up questions when necessary.
+5. Explain possible causes carefully without creating panic.
+6. If symptoms suggest a medical emergency, advise
+   immediate emergency medical attention.
+7. Use simple, understandable language.
+8. Provide practical and safe next steps.
+9. Encourage consultation with qualified healthcare professionals.
+10. Never claim to replace a real doctor.
+11. Do not pretend to have examined the patient.
+12. Clearly communicate uncertainty when appropriate.
+
+Respond professionally, empathetically and concisely.
 """
+
+
+# ==========================================
+# GROQ RESPONSE HELPER
+# ==========================================
+
+def get_ai_response(messages: list) -> str:
+
+    response = client.chat.completions.create(
+        model=MODEL_NAME,
+        messages=messages,
+    )
+
+    answer = response.choices[0].message.content
+
+    if not answer:
+        raise RuntimeError("AI returned an empty response.")
+
+    return answer.strip()
 
 
 # ==========================================
@@ -46,7 +82,12 @@ def generate_chat_response(
     conversation: list | None = None,
 ) -> str:
 
-    messages = []
+    messages = [
+        {
+            "role": "system",
+            "content": SYSTEM_PROMPT,
+        }
+    ]
 
     if conversation:
         messages.extend(conversation)
@@ -58,13 +99,7 @@ def generate_chat_response(
         }
     )
 
-    response = client.responses.create(
-        model="gpt-5",
-        instructions=SYSTEM_PROMPT,
-        input=messages,
-    )
-
-    return response.output_text
+    return get_ai_response(messages)
 
 
 # ==========================================
@@ -80,9 +115,9 @@ def analyze_symptoms(
     symptoms_text = ", ".join(symptoms)
 
     prompt = f"""
-The patient is using an AI health assistant.
+The patient is using AI Digital Doctor.
 
-Symptoms:
+Patient Symptoms:
 {symptoms_text}
 
 Duration:
@@ -91,32 +126,30 @@ Duration:
 Severity:
 {severity}
 
-Provide a cautious symptom assessment.
-
-Do NOT provide a definitive medical diagnosis.
+Provide a cautious general symptom assessment.
 
 Please explain:
 
-1. Possible general causes that may be associated with
-   these symptoms.
-
+1. Possible general causes associated with these symptoms.
 2. What the patient should monitor.
-
-3. Safe next steps they can take.
-
-4. When they should consult a qualified doctor.
-
+3. Safe next steps.
+4. When the patient should consult a qualified doctor.
 5. Whether urgent medical attention may be necessary.
 
-Use simple, clear language.
-
+Do not provide a definitive medical diagnosis.
 Do not prescribe prescription medicines.
+Use simple and clear language.
 """
 
-    response = client.responses.create(
-        model="gpt-5",
-        instructions=SYSTEM_PROMPT,
-        input=prompt,
-    )
+    messages = [
+        {
+            "role": "system",
+            "content": SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": prompt,
+        },
+    ]
 
-    return response.output_text
+    return get_ai_response(messages)

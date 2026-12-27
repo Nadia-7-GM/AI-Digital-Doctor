@@ -11,6 +11,8 @@ from fastapi import (
     Response,
     status,
 )
+from app.core.auth import get_current_user
+from app.core.roles import get_admin_user
 
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -41,6 +43,7 @@ from app.services.doctor_application_files import (
     read_file,
     remove_file,
 )
+
 
 # Use the existing authentication dependencies.
 # If get_current_user lives elsewhere in your project,
